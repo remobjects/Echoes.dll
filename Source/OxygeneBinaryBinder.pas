@@ -99,6 +99,17 @@ begin
 
             , OxygeneBinder.Restrict(OxygeneBinder.Restrict(nil, target), arg));
         end;
+      ExpressionType.Power:
+        begin
+          // Dynamic exponentiation accepts mixed numeric types. Promote both
+          // operands before binding so negative exponents retain the fraction.
+          if lLeft.IsPrimitive and lRight.IsPrimitive and
+             (&Type.GetTypeCode(lLeft) in [TypeCode.SByte..TypeCode.Double]) and
+             (&Type.GetTypeCode(lRight) in [TypeCode.SByte..TypeCode.Double]) then
+            lResType := typeOf(Double)
+          else
+            lResType := nil;
+        end;
       ExpressionType.Divide,
       ExpressionType.Multiply,
       ExpressionType.MultiplyChecked,
@@ -149,6 +160,7 @@ begin
       ExpressionType.ExclusiveOr: lLeftExpr := Expression.ExclusiveOr(lLeftExpr, lRightExpr);
       ExpressionType.Or: lLeftExpr := Expression.Or(lLeftExpr, lRightExpr);
       ExpressionType.OrElse: lLeftExpr := Expression.OrElse(lLeftExpr, lRightExpr);
+      ExpressionType.Power: lLeftExpr := Expression.Power(lLeftExpr, lRightExpr);
       ExpressionType.Divide: lLeftExpr := Expression.Divide(lLeftExpr, lRightExpr);
       ExpressionType.Multiply,
       ExpressionType.MultiplyChecked: lLeftExpr := Expression.Multiply(lLeftExpr, lRightExpr);
