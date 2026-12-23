@@ -1,3 +1,4 @@
+// Positive keyword guard. The binder must keep the skipped default and reorder the two named arguments.
 // Positive guards preserve optional defaults and omitted/expanded/explicit params
 // arrays. Negative guards reject missing required arguments before params arrays.
 namespace OptionalParameterTests;
@@ -60,6 +61,12 @@ type
     class method Main;
     begin
       var lTarget: dynamic := new Target;
+      var lNamed := CallSite<Func<CallSite, Object, Object, Object, Object>>.Create(
+        OxygeneBinder.InvokeMember(OxygeneBinderFlags.None, "Defaults", nil,
+          [new OxygeneArgument(OxygeneArgumentMode.None, "aFlag"),
+           new OxygeneArgument(OxygeneArgumentMode.None, "aText")]));
+      if String(lNamed.Target(lNamed, Object(lTarget), false, "named")) <> "12:named:False" then
+        raise new Exception("named arguments with an omitted first parameter");
       if Integer(lTarget.EnumDefault()) <> 7 then
         raise new Exception('omitted enum');
       if Integer(lTarget.EnumDefault(Format.Compact)) <> 0 then

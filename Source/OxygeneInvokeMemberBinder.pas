@@ -23,6 +23,7 @@ type
     class method GetPropertyAccessors(aType: &Type; aName: String; aStatic, aSet: Boolean): List<MethodBase>;
     class method Failure(target: DynamicMetaObject; args: array of DynamicMetaObject; errorSuggestion: DynamicMetaObject; msg: String): DynamicMetaObject;
     class method FindMatch(aTypeArgs: array of &Type; aPosibilities: List<MethodBase>; args: array of DynamicMetaObject): Tuple<MethodBase, array of Expression, Expression>;
+    class method FindMatch(aTypeArgs: array of &Type; aPosibilities: List<MethodBase>; args: array of DynamicMetaObject; aNames: array of String): Tuple<MethodBase, array of Expression, Expression>;
     class method FixGen(aTypeArgs: array of &Type; aType: &Type): &Type;
     class method InferTypeArguments(aParameter, anActual: &Type; aTypeArgs: array of &Type): Boolean;
     class method CloseGenericMethod(aMethod: MethodInfo; aTypeArgs: array of &Type; args: array of DynamicMetaObject): MethodInfo;
@@ -39,6 +40,7 @@ type
   protected
   public
     constructor(aFlags: OxygeneBinderFlags; aName: String; aCount: Integer; aTypeArgs: Array of &Type);
+    constructor(aFlags: OxygeneBinderFlags; aName: String; aCount: Integer; aTypeArgs: Array of &Type; aNames: array of String);
 
     method FallbackInvokeMember(target: System.Dynamic.DynamicMetaObject; args: array of System.Dynamic.DynamicMetaObject; errorSuggestion: System.Dynamic.DynamicMetaObject): System.Dynamic.DynamicMetaObject; override;
     method FallbackInvoke(target: System.Dynamic.DynamicMetaObject; args: array of System.Dynamic.DynamicMetaObject; errorSuggestion: System.Dynamic.DynamicMetaObject): System.Dynamic.DynamicMetaObject; override;
@@ -280,7 +282,7 @@ begin
   // name = null means ctor for staticcall without get/set
   // both instance and static call needs a "self" as the first parameter. (Static needs a System.Type instance)
 
-  var lMatch := FindMatch(fTypeArgs, lPosibilities, args);
+  var lMatch := FindMatch(fTypeArgs, lPosibilities, args, CallInfo.ArgumentNames.ToArray());
   if lMatch = nil then begin
     exit Failure(target, args, errorSuggestion, Resources.strNoOverloadWithTheseParameters);
   end;
@@ -290,7 +292,12 @@ end;
 
 constructor OxygeneInvokeMemberBinder(aFlags: OxygeneBinderFlags; aName: String; aCount: Integer; aTypeArgs: Array of &Type);
 begin
-  inherited constructor(aName, true, new CallInfo(aCount));
+  constructor(aFlags, aName, aCount, aTypeArgs, nil);
+end;
+
+constructor OxygeneInvokeMemberBinder(aFlags: OxygeneBinderFlags; aName: String; aCount: Integer; aTypeArgs: Array of &Type; aNames: array of String);
+begin
+  inherited constructor(aName, true, new CallInfo(aCount, coalesce(aNames, new String[0])));
   fFlags := aFlags;
   fTypeArgs := aTypeArgs;
 end;
@@ -467,6 +474,11 @@ end;
 
 class method OxygeneInvokeMemberBinder.FindMatch(aTypeArgs: array of &Type; aPosibilities: List<MethodBase>; args: array of DynamicMetaObject): Tuple<MethodBase, array of Expression, Expression>;
 begin
+  exit FindMatch(aTypeArgs, aPosibilities, args, nil);
+end;
+
+class method OxygeneInvokeMemberBinder.FindMatch(aTypeArgs: array of &Type; aPosibilities: List<MethodBase>; args: array of DynamicMetaObject; aNames: array of String): Tuple<MethodBase, array of Expression, Expression>;
+begin
   // first; if we have GetPars; throw everything away that doesn't make sense.
   if length(aTypeArgs) > 0 then begin
     for i: Integer := aPosibilities.Count -1 downto 0 do begin
@@ -505,6 +517,34 @@ begin
     if (args.Length < lRequired) or (not lHasParamsArray and (args.Length > lCount)) then
       continue;
     lCurrOffsets := new Integer[args.Length];
+    // Map trailing DLR keywords to each overload's parameter slots before
+    // filling defaults. Reject unknown names and multiple bindings of a slot.
+    if length(aNames) > 0 then begin
+      if args.Length > lCount then continue;
+      var lUsed := new Boolean[lCount];
+      var lValid := true;
+      var lPositional := args.Length - length(aNames);
+      for j: Integer := 0 to args.Length - 1 do begin
+        var lIndex := j;
+        if j >= lPositional then begin
+          lIndex := 0;
+          while (lIndex < lCount) and (lPars[lIndex].Name <> aNames[j - lPositional]) do inc(lIndex);
+        end;
+        if (lIndex >= lCount) or lUsed[lIndex] or
+           not IsCompatibleArgument(args[j], FixGen(aTypeArgs, lPars[lIndex].ParameterType)) then begin
+          lValid := false;
+          break;
+        end;
+        lUsed[lIndex] := true;
+        lCurrOffsets[j] := lIndex;
+      end;
+      for j: Integer := 0 to lCount - 1 do
+        if not lUsed[j] and not (lHasParamsArray and (j = lCount - 1)) and
+           not (ParameterAttributes.HasDefault in lPars[j].Attributes) and
+           not (ParameterAttributes.Optional in lPars[j].Attributes) then lValid := false;
+      if lValid then lOffsets[i] := lCurrOffsets;
+      continue;
+    end;
     var lCurrParO := 0;
     var lUsesArrayParam: Boolean := false;
     for parI: Integer := 0 to args.Length -1 do begin
@@ -743,6 +783,12 @@ begin
 
       end;
     end;
+  // Reflection can return both a hidden property and its base declaration
+  // when their return types differ. Use the getter on the most derived class.
+  if (lCurrentParams.Length = 0) and aCurrent.IsSpecialName and aBest.IsSpecialName and
+     aCurrent.Name.StartsWith("get_") and (aCurrent.Name = aBest.Name) and
+     (aCurrent.DeclaringType <> aBest.DeclaringType) and
+     aCurrent.DeclaringType.IsSubclassOf(aBest.DeclaringType) then exit true;
   result := lAtLeastOneBetterConversion;
 end;
 

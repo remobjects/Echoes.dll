@@ -18,8 +18,12 @@ type
   OxygeneArgument = public class
   private
     fMode: OxygeneArgumentMode;
+    fName: String;
   public
     constructor(aMode: OxygeneArgumentMode);
+    // Preserve the keyword emitted by the compiler for a named dynamic argument.
+    constructor(aMode: OxygeneArgumentMode; aName: String);
+    property Name: String read fName;
     property Mode: OxygeneArgumentMode read fMode;
   end;
 
@@ -102,7 +106,10 @@ begin
     else
       exit new OxygeneGetIndexBinder(aFlags, aName, aArgs, aTypeArgs)
   end;
-  exit new OxygeneInvokeMemberBinder(aFlags, aName, length(aArgs), aTypeArgs);
+  // The DLR represents named arguments as the trailing part of the call.
+  // Positional calls keep the same descriptor count and an empty name list.
+  var lNames := if assigned(aArgs) then aArgs.Where(a -> assigned(a:Name)).Select(a -> a.Name).ToArray() else new String[0];
+  exit new OxygeneInvokeMemberBinder(aFlags, aName, length(aArgs), aTypeArgs, lNames);
 end;
 
 class method OxygeneBinder.Restrict(aPrev: BindingRestrictions; aNew: DynamicMetaObject): BindingRestrictions;
@@ -134,6 +141,12 @@ begin
     exit Expression.Convert(Expression.Convert(aExpr, aCurrType), iif(aType.IsByRef, aType.GetElementType(), aType));
       exit Expression.TypeAs(Expression.Convert(aExpr, aCurrType), iif(aType.IsByRef, aType.GetElementType(), aType));
   end;
+end;
+
+constructor OxygeneArgument(aMode: OxygeneArgumentMode; aName: String);
+begin
+  fMode := aMode;
+  fName := aName;
 end;
 
 constructor OxygeneArgument(aMode: OxygeneArgumentMode);
