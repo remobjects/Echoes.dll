@@ -48,6 +48,7 @@
   <PropertyGroup Condition=" '$(Target)' == 'Echoes.Full' ">
     <Mode>Echoes</Mode>
     <TargetFramework>.NETFramework4.0</TargetFramework>
+    <ConditionalDefines>EMBED_TENSOR_RUNTIME</ConditionalDefines>
     <DefaultUses>System.Linq;System.Net;System.Xml.Linq</DefaultUses>
     <OutputType>Library</OutputType>
     <Enabled>True</Enabled>
@@ -56,7 +57,7 @@
     <Mode>Echoes</Mode>
     <TargetFramework>.NETCore5.0</TargetFramework>
     <DefaultUses>System.Linq;System.Net;System.Xml.Linq</DefaultUses>
-    <ConditionalDefines>NETCORE</ConditionalDefines>
+    <ConditionalDefines>NETCORE;EMBED_TENSOR_RUNTIME</ConditionalDefines>
     <OutputType>Library</OutputType>
     <Enabled>True</Enabled>
   </PropertyGroup>
@@ -64,7 +65,7 @@
     <Mode>Echoes</Mode>
     <TargetFramework>.NETStandard2.0</TargetFramework>
     <DefaultUses>System.Linq;System.Net;System.Xml.Linq</DefaultUses>
-    <ConditionalDefines>NETSTANDARD</ConditionalDefines>
+    <ConditionalDefines>NETSTANDARD;EMBED_TENSOR_RUNTIME</ConditionalDefines>
     <OutputType>Library</OutputType>
     <Enabled>True</Enabled>
   </PropertyGroup>
@@ -87,6 +88,7 @@
     <Compile Include="MicroTasks.cs" />
     <Compile Include="Range.pas" />
     <Compile Include="ArrayUtils.pas" />
+    <Compile Include="Tensors.pas" />
   </ItemGroup>
   <ItemGroup>
     <Folder Include="Properties\" />
